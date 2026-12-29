@@ -54,7 +54,7 @@ footer{color:#8b969b;font-size:10px;text-align:center;padding:25px}
 <div class="field"><label>Ano / combustível</label><select id="year" disabled><option>Escolha um modelo primeiro</option></select></div>
 <div class="field"><label>Localizar marca rapidamente</label><input id="quick" placeholder="Ex.: Toyota, Honda, Chevrolet..."></div>
 <button class="primary" id="search">Consultar FIPE</button>
-<p class="note">Os preços consultados são registrados no banco próprio AutoFipe. A coleta mensal automática amplia o histórico dos veículos acompanhados.</p>
+<p class="note">Após a publicação da API AutoFipe, os preços consultados serão registrados no banco próprio e a coleta mensal ampliará o histórico dos veículos acompanhados.</p>
 </aside>
 <div class="maincol">
 <section class="panel">
@@ -94,7 +94,7 @@ const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',ma
 const parsePrice=s=>Number(String(s||'').replace(/[^\d,]/g,'').replace(/\./g,'').replace(',','.'))||0;
 async function api(path){const r=await fetch(API+path);if(!r.ok)throw new Error('A API respondeu com status '+r.status);return r.json()}
 function optionList(el,items,placeholder){el.innerHTML=`<option value="">${placeholder}</option>`+items.map(x=>`<option value="${x.code}">${x.name}</option>`).join('');el.disabled=!items.length}
-async function init(){try{brands=await api('/cars/brands');optionList($('brand'),brands,'Selecione a marca');refs=await api('/references');}catch(e){$('brand').innerHTML='<option>Não foi possível carregar. Atualize a página.</option>';status('Falha ao conectar à API FIPE: '+e.message)}renderFavorites()}
+async function init(){fetch(HISTORY_API+'/health').then(r=>r.ok?r.json():Promise.reject()).then(()=>{const p=document.querySelector('.pill');if(p)p.textContent='BANCO AUTOFIPE CONECTADO'}).catch(()=>{const p=document.querySelector('.pill');if(p)p.textContent='API FIPE • BANCO A CONFIGURAR'});try{brands=await api('/cars/brands');optionList($('brand'),brands,'Selecione a marca');refs=await api('/references');}catch(e){$('brand').innerHTML='<option>Não foi possível carregar. Atualize a página.</option>';status('Falha ao conectar à API FIPE: '+e.message)}renderFavorites()}
 function status(t){$('chartstatus').textContent=t}
 $('brand').onchange=async()=>{try{models=await api(`/cars/brands/${$('brand').value}/models`);optionList($('model'),models,'Selecione o modelo');optionList($('year'),[],'Escolha um modelo primeiro')}catch(e){status(e.message)}};
 $('model').onchange=async()=>{try{years=await api(`/cars/brands/${$('brand').value}/models/${$('model').value}/years`);optionList($('year'),years,'Selecione ano/combustível')}catch(e){status(e.message)}};
