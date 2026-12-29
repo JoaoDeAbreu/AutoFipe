@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoFipe — Inteligência de mercado</title>
+<style>
+:root{--bg:#0b1020;--panel:#121a2c;--panel2:#18233a;--line:#26344e;--muted:#91a0b8;--text:#edf3ff;--accent:#71e0b2;--blue:#7ca7ff;--red:#ff8b8b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 500px at 80% -10%,#1d3454 0%,transparent 60%),var(--bg);color:var(--text);font:15px Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+header{height:76px;border-bottom:1px solid #26344e;display:flex;align-items:center;justify-content:space-between;padding:0 max(5vw,22px);position:sticky;top:0;background:#0b1020eF;backdrop-filter:blur(14px);z-index:3}
+.brand{display:flex;align-items:center;gap:12px;font-weight:800;font-size:20px;letter-spacing:-.5px}.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#71e0b2,#4f8fff);display:grid;place-items:center;color:#081222;font-size:21px}
+.pill{font-size:12px;border:1px solid #315047;color:var(--accent);border-radius:99px;padding:7px 11px}
+main{max-width:1220px;margin:34px auto;padding:0 22px}.hero{display:flex;justify-content:space-between;align-items:end;gap:20px;margin-bottom:25px}.eyebrow{color:var(--accent);font-size:11px;letter-spacing:2px;font-weight:800}.hero h1{font-size:clamp(28px,4vw,42px);margin:8px 0 7px;letter-spacing:-1.5px}.sub{color:var(--muted);margin:0;max-width:650px;line-height:1.5}
+.layout{display:grid;grid-template-columns:330px 1fr;gap:20px}.panel{background:linear-gradient(180deg,#151f33,#111a2b);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 12px 35px #0002}
+h2{font-size:16px;margin:0 0 16px}.field{margin:13px 0}.field label{display:block;color:#b7c4d8;font-size:12px;margin-bottom:7px}.field input,.field select{width:100%;background:#0c1424;border:1px solid #2c3b57;border-radius:10px;padding:12px;color:var(--text);outline:none}.field input:focus,.field select:focus{border-color:var(--accent)}
+button{cursor:pointer;border:0;border-radius:10px;padding:11px 14px;font-weight:750}.primary{background:var(--accent);color:#092017;width:100%;margin-top:7px}.secondary{background:#23334e;color:#dce8ff}.ghost{background:transparent;color:#c6d3e8;border:1px solid #34445f}.filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{font-size:11px;color:var(--muted);line-height:1.5;margin-top:13px}.maincol{display:flex;flex-direction:column;gap:18px}.vehicle{display:grid;grid-template-columns:230px 1fr;gap:20px;align-items:center}.carimg{height:155px;border-radius:14px;background:linear-gradient(145deg,#243957,#111b2d);display:grid;place-items:center;overflow:hidden}.carimg img{width:100%;height:100%;object-fit:cover}.placeholder{font-size:54px;opacity:.65}.vehicle h2{font-size:23px;margin:5px 0}.muted{color:var(--muted)}.meta{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.tag{font-size:11px;color:#c5d4e9;background:#24324a;padding:6px 9px;border-radius:99px}.price{font-size:31px;font-weight:850;letter-spacing:-1px;margin:8px 0;color:var(--accent)}.statrow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.stat{background:#0d1728;border:1px solid #24344f;padding:13px;border-radius:12px}.stat small{display:block;color:var(--muted);font-size:11px}.stat strong{display:block;font-size:17px;margin-top:5px}
+.charthead{display:flex;justify-content:space-between;gap:15px;align-items:center}.chart{height:275px;margin-top:14px;position:relative}.chart svg{width:100%;height:100%;overflow:visible}.chart text{fill:#91a0b8;font-size:11px}.legend{font-size:11px;color:var(--muted)}.status{font-size:12px;color:var(--muted);margin-top:10px;min-height:18px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}.tab{background:transparent;color:#9cabc2;padding:8px 12px}.tab.active{background:#263852;color:var(--accent)}
+.favs{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.fav{background:#0e1728;border:1px solid #293951;border-radius:12px;padding:13px}.fav strong{display:block;font-size:13px}.fav small{color:var(--muted)}.fav button{padding:6px 8px;font-size:11px;margin-top:9px}
+.info-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.info{background:#0d1728;border:1px solid #263650;border-radius:12px;padding:14px}.info strong{font-size:13px}.info p{font-size:12px;color:#aebbd0;line-height:1.5;margin:7px 0 0}
+footer{color:#71819b;font-size:11px;text-align:center;padding:25px}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.vehicle{grid-template-columns:1fr}.carimg{height:190px}.hero{align-items:start;flex-direction:column}.statrow{grid-template-columns:1fr 1fr 1fr}}
+@media(max-width:500px){main{padding:0 13px}.panel{padding:15px}.filters,.info-grid{grid-template-columns:1fr}.statrow{grid-template-columns:1fr}.chart{height:220px}header{padding:0 16px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><div class="logo">↗</div>AutoFipe</div><div class="pill">DADOS FIPE • BRASIL</div></header>
+<main>
+<section class="hero"><div><div class="eyebrow">SEU PAINEL AUTOMOTIVO</div><h1>Entenda o valor de cada carro.</h1><p class="sub">Pesquise modelos, compare preços e acompanhe a evolução da Tabela FIPE com explicações simples, sem precisar entender de mecânica.</p></div></section>
+<div class="layout">
+<aside class="panel">
+<h2>Buscar automóvel</h2>
+<div class="field"><label>Marca</label><select id="brand"><option value="">Carregando marcas...</option></select></div>
+<div class="field"><label>Modelo</label><select id="model" disabled><option>Escolha uma marca primeiro</option></select></div>
+<div class="field"><label>Ano / combustível</label><select id="year" disabled><option>Escolha um modelo primeiro</option></select></div>
+<div class="field"><label>Localizar marca rapidamente</label><input id="quick" placeholder="Ex.: Toyota, Honda, Chevrolet..."></div>
+<button class="primary" id="search">Consultar FIPE</button>
+<p class="note">Os dados de preço são consultados na API FIPE/Parallelum. A disponibilidade e a profundidade do histórico dependem da base e dos limites do serviço.</p>
+</aside>
+<div class="maincol">
+<section class="panel">
+<div class="vehicle">
+<div class="carimg" id="carimg"><div class="placeholder">🚘</div></div>
+<div><div class="eyebrow">VEÍCULO SELECIONADO</div><h2 id="carname">Escolha um automóvel</h2><div class="muted" id="carline">O preço e os detalhes aparecerão aqui.</div><div class="price" id="price">—</div><div class="meta" id="tags"><span class="tag">Tabela FIPE</span></div><button class="secondary" id="favorite" disabled>☆ Favoritar para acompanhar</button></div>
+</div>
+<div class="statrow"><div class="stat"><small>Código FIPE</small><strong id="code">—</strong></div><div class="stat"><small>Referência</small><strong id="reference">—</strong></div><div class="stat"><small>Ano do modelo</small><strong id="modelyear">—</strong></div></div>
+</section>
+<section class="panel">
+<div class="charthead"><div><h2 style="margin-bottom:4px">Histórico de preço</h2><div class="muted" style="font-size:12px">Variação mensal — últimos 4 anos, quando disponível</div></div><span class="legend" id="chartcount">Aguardando consulta</span></div>
+<div class="chart" id="chart"><div class="muted" style="padding:75px 10px;text-align:center">Selecione um veículo para carregar o gráfico.</div></div>
+<div class="status" id="chartstatus"></div>
+</section>
+<section class="panel">
+<div class="tabs"><button class="tab active" data-tab="about">Entenda este carro</button><button class="tab" data-tab="saved">Favoritos</button></div>
+<div id="about">
+<div class="info-grid">
+<div class="info"><strong>🚗 Categoria e proposta</strong><p id="category">Aqui você verá uma explicação simples sobre o tipo de veículo e para que costuma ser usado.</p></div>
+<div class="info"><strong>⚙️ Motor e combustível</strong><p id="engine">As informações disponíveis na FIPE serão traduzidas para uma linguagem fácil.</p></div>
+<div class="info"><strong>🕹️ Câmbio</strong><p id="gear">A versão selecionada pode ser manual ou automática. A descrição do modelo ajuda a identificar.</p></div>
+<div class="info"><strong>💡 O que observar antes de comprar</strong><p id="tips">Confira histórico de manutenção, laudo cautelar, pneus, documentação e faça uma avaliação mecânica independente.</p></div>
+</div>
+</div>
+<div id="saved" hidden><div class="favs" id="favoritesList"><div class="muted">Você ainda não favoritou nenhum carro.</div></div></div>
+</section>
+</div>
+</div>
+</main>
+<footer>AutoFipe é uma ferramenta informativa independente. A Tabela FIPE é uma referência média, não uma garantia de preço de compra ou venda.</footer>
+<script>
+const API='https://fipe.parallelum.com.br/api/v2';
+const $=id=>document.getElementById(id);
+let brands=[],models=[],years=[],selected=null,refs=[],favorites=JSON.parse(localStorage.getItem('autofipe-favs')||'[]');
+const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0}).format(n);
+const parsePrice=s=>Number(String(s||'').replace(/[^\d,]/g,'').replace(/\./g,'').replace(',','.'))||0;
+async function api(path){const r=await fetch(API+path);if(!r.ok)throw new Error('A API respondeu com status '+r.status);return r.json()}
+function optionList(el,items,placeholder){el.innerHTML=`<option value="">${placeholder}</option>`+items.map(x=>`<option value="${x.code}">${x.name}</option>`).join('');el.disabled=!items.length}
+async function init(){try{brands=await api('/cars/brands');optionList($('brand'),brands,'Selecione a marca');refs=await api('/references');}catch(e){$('brand').innerHTML='<option>Não foi possível carregar. Atualize a página.</option>';status('Falha ao conectar à API FIPE: '+e.message)}renderFavorites()}
+function status(t){$('chartstatus').textContent=t}
+$('brand').onchange=async()=>{try{models=await api(`/cars/brands/${$('brand').value}/models`);optionList($('model'),models,'Selecione o modelo');optionList($('year'),[],'Escolha um modelo primeiro')}catch(e){status(e.message)}};
+$('model').onchange=async()=>{try{years=await api(`/cars/brands/${$('brand').value}/models/${$('model').value}/years`);optionList($('year'),years,'Selecione ano/combustível')}catch(e){status(e.message)}};
+$('quick').onkeydown=e=>{if(e.key==='Enter')quickSearch()};
+async function quickSearch(){const q=$('quick').value.trim().toLowerCase();if(!q)return;try{if(!brands.length)brands=await api('/cars/brands');const b=brands.find(x=>x.name.toLowerCase().includes(q));if(!b){status('Não encontrei essa marca. Escolha-a na lista e depois selecione o modelo.');return}$('brand').value=b.code;$('brand').dispatchEvent(new Event('change'));setTimeout(()=>{$('model').focus()},500)}catch(e){status(e.message)}}
+$('search').onclick=async()=>{const b=$('brand').value,m=$('model').value,y=$('year').value;if(!b||!m||!y){status('Selecione marca, modelo e ano/combustível.');return}await loadVehicle(b,m,y)};
+async function loadVehicle(b,m,y){status('Consultando preço atual e histórico...');$('search').disabled=true;try{const [detail]=await Promise.all([api(`/cars/brands/${b}/models/${m}/years/${encodeURIComponent(y)}`)]);selected={brandId:b,modelId:m,yearId:y,...detail};showDetail(detail);await loadHistory(detail);$('favorite').disabled=false;$('favorite').textContent=isFav(selected)?'★ Remover dos favoritos':'☆ Favoritar para acompanhar'}catch(e){status('Não foi possível consultar esse veículo: '+e.message)}finally{$('search').disabled=false}}
+function showDetail(d){$('carname').textContent=d.model||'Veículo';$('carline').textContent=d.brand||'';$('price').textContent=d.price||'—';$('code').textContent=d.codeFipe||'—';$('reference').textContent=d.referenceMonth||'—';$('modelyear').textContent=d.modelYear||'—';$('tags').innerHTML=[d.fuel,d.fuelAcronym?'Combustível '+d.fuelAcronym:null,'Automóvel'].filter(Boolean).map(x=>`<span class="tag">${x}</span>`).join('');explain(d);findPhoto((d.brand||'')+' '+(d.model||''))}
+function explain(d){const n=(d.model||'').toLowerCase();let cat='Automóvel de passeio. Em geral, é projetado para transportar pessoas no uso diário.';if(/suv|creta|compass|tracker|kicks|t-cross|hr-v|tiggo|duster|renegade|taos|corolla cross/.test(n))cat='SUV ou utilitário esportivo: costuma oferecer posição de dirigir mais alta e acesso fácil à cabine. Consumo e custo de pneus podem ser maiores que em um hatch.';else if(/sedan|sedã|corolla|civic|virtus|city|versa|cruze|sentra|fluence|logan|prisma|voyage/.test(n))cat='Sedã: tem porta-malas separado da cabine e costuma ser confortável para passageiros e viagens.';else if(/hatch|onix|gol|polo|hb20|uno|ka|argo|208|yaris/.test(n))cat='Hatch: carro compacto com porta-malas integrado à cabine. Geralmente é prático para cidade e estacionar.';else if(/picape|saveiro|strada|ranger|hilux|s10|amarok|frontier|toro/.test(n))cat='Picape: combina cabine de passageiros com caçamba para carga. Verifique capacidade, uso anterior e estado da suspensão.';$('category').textContent=cat;$('engine').textContent=`A tabela identifica o combustível como ${d.fuel||'não informado'}. A FIPE não detalha aqui potência, torque ou consumo; consulte o manual e a ficha técnica da versão exata.`;$('gear').textContent=/aut|cvt|dsg|tiptronic/.test(n)?'A descrição sugere transmissão automática. Confirme o tipo exato (CVT, automática convencional ou dupla embreagem) no manual e no veículo.':'A descrição não indica claramente câmbio automático. Confirme se a versão é manual ou automática antes de fechar negócio.';$('tips').textContent='Faça test-drive, confira histórico de revisões e sinistros, laudo cautelar, débitos, pneus, suspensão, ar-condicionado e funcionamento do câmbio. A FIPE não avalia o estado do exemplar.'}
+async function findPhoto(q){$('carimg').innerHTML='<div class="placeholder">🚘</div>';try{const url='https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+encodeURIComponent('filetype:bitmap '+q+' car')+'&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json&origin=*';const r=await fetch(url),j=await r.json(),pages=Object.values(j.query?.pages||{});const p=pages.find(x=>x.imageinfo?.[0]?.thumburl);if(p)$('carimg').innerHTML=`<img src="${p.imageinfo[0].thumburl}" alt="${q}" onerror="this.parentElement.innerHTML='<div class=placeholder>🚘</div>'">`}catch(e){}}
+async function loadHistory(d){$('chart').innerHTML='';$('chartcount').textContent='Carregando';let history=[];try{const direct=await api(`/cars/${encodeURIComponent(d.codeFipe)}/years/${encodeURIComponent(selected.yearId)}/history`);if(Array.isArray(direct.priceHistory))history=direct.priceHistory.map(x=>({month:x.month,price:parsePrice(x.price),reference:x.reference}));}catch(e){}
+if(history.length<2){try{const yearId=selected.yearId;const candidates=(refs||[]).slice(0,48).reverse();const out=await Promise.all(candidates.map(async r=>{try{const v=await api(`/cars/brands/${selected.brandId}/models/${selected.modelId}/years/${encodeURIComponent(yearId)}?reference=${r.code}`);return {month:r.month,price:parsePrice(v.price),reference:r.code}}catch(e){return null}}));history=out.filter(x=>x&&x.price>0)}catch(e){}}
+history=history.filter(x=>x.price>0).slice(-48);if(history.length){drawChart(history);$('chartcount').textContent=history.length+' referências';status('Histórico obtido da API. A quantidade de meses depende das referências disponíveis para esta versão.')}else{$('chart').innerHTML='<div class="muted" style="padding:70px 12px;text-align:center">A API não retornou histórico para este veículo. Consulte novamente mais tarde ou escolha outra versão.</div>';$('chartcount').textContent='Sem histórico';status('O preço atual continua disponível; não foi possível montar a série histórica de 4 anos.')}}
+function drawChart(a){const w=760,h=270,p={l:65,r:20,t:20,b:42},vals=a.map(x=>x.price),min=Math.min(...vals)*.96,max=Math.max(...vals)*1.04,span=max-min||1,x=i=>p.l+i*(w-p.l-p.r)/(a.length-1||1),y=v=>p.t+(max-v)*(h-p.t-p.b)/span;let path=a.map((v,i)=>(i?'L':'M')+x(i)+','+y(v)).join(' '),area=path+` L${x(a.length-1)},${h-p.b} L${x(0)},${h-p.b} Z`;let grid='';for(let k=0;k<5;k++){let v=min+(max-min)*k/4,yy=y(v);grid+=`<line x1="${p.l}" y1="${yy}" x2="${w-p.r}" y2="${yy}" stroke="#293953" stroke-dasharray="3 5"/><text x="${p.l-9}" y="${yy+4}" text-anchor="end">${Math.round(v/1000)}k</text>`}let labels=[0,Math.floor((a.length-1)/3),Math.floor(2*(a.length-1)/3),a.length-1].filter((v,i,z)=>z.indexOf(v)===i).map(i=>`<text x="${x(i)}" y="${h-12}" text-anchor="middle">${(a[i].month||'').replace(' de ','/').slice(0,9)}</text>`).join('');$('chart').innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Gráfico histórico de preço FIPE">${grid}<defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#71e0b2" stop-opacity=".28"/><stop offset="1" stop-color="#71e0b2" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#fill)"/><path d="${path}" fill="none" stroke="#71e0b2" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${a.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="2.8" fill="#71e0b2"><title>${v.month}: ${money(v.price)}</title></circle>`).join('')}${labels}</svg>`}
+function isFav(v){return favorites.some(x=>x.codeFipe===v.codeFipe&&x.modelYear===v.modelYear)}
+$('favorite').onclick=()=>{if(!selected)return;if(isFav(selected))favorites=favorites.filter(x=>!(x.codeFipe===selected.codeFipe&&x.modelYear===selected.modelYear));else favorites.push({brandId:selected.brandId,modelId:selected.modelId,yearId:selected.yearId,codeFipe:selected.codeFipe,modelYear:selected.modelYear,brand:selected.brand,model:selected.model,fuel:selected.fuel});localStorage.setItem('autofipe-favs',JSON.stringify(favorites));$('favorite').textContent=isFav(selected)?'★ Remover dos favoritos':'☆ Favoritar para acompanhar';renderFavorites()};
+function renderFavorites(){$('favoritesList').innerHTML=favorites.length?favorites.map((f,i)=>`<div class="fav"><strong>${f.brand} ${f.model}</strong><small>${f.modelYear} • ${f.fuel||''} • FIPE ${f.codeFipe}</small><br><button class="secondary" onclick="loadVehicle('${f.brandId}','${f.modelId}','${f.yearId}')">Ver evolução</button> <button class="ghost" onclick="removeFav(${i})">Remover</button></div>`).join(''):'<div class="muted">Você ainda não favoritou nenhum carro.</div>'}
+function removeFav(i){favorites.splice(i,1);localStorage.setItem('autofipe-favs',JSON.stringify(favorites));renderFavorites();if(selected)$('favorite').textContent=isFav(selected)?'★ Remover dos favoritos':'☆ Favoritar para acompanhar'}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));$('about').hidden=b.dataset.tab!=='about';$('saved').hidden=b.dataset.tab!=='saved';if(b.dataset.tab==='saved')renderFavorites()});
+init();
+</script>
+</body></html>
