@@ -85,9 +85,37 @@ async function loadVehicle(b,m,y){status('Consultando preço atual e histórico.
 function showDetail(d){$('carname').textContent=d.model||'Veículo';$('carline').textContent=d.brand||'';$('price').textContent=d.price||'—';$('code').textContent=d.codeFipe||'—';$('reference').textContent=d.referenceMonth||'—';$('modelyear').textContent=d.modelYear||'—';$('tags').innerHTML=[d.fuel,d.fuelAcronym?'Combustível '+d.fuelAcronym:null,'Automóvel'].filter(Boolean).map(x=>`<span class="tag">${x}</span>`).join('');explain(d);findPhoto((d.brand||'')+' '+(d.model||''))}
 function explain(d){const n=(d.model||'').toLowerCase();let cat='Automóvel de passeio. Em geral, é projetado para transportar pessoas no uso diário.';if(/suv|creta|compass|tracker|kicks|t-cross|hr-v|tiggo|duster|renegade|taos|corolla cross/.test(n))cat='SUV ou utilitário esportivo: costuma oferecer posição de dirigir mais alta e acesso fácil à cabine. Consumo e custo de pneus podem ser maiores que em um hatch.';else if(/sedan|sedã|corolla|civic|virtus|city|versa|cruze|sentra|fluence|logan|prisma|voyage/.test(n))cat='Sedã: tem porta-malas separado da cabine e costuma ser confortável para passageiros e viagens.';else if(/hatch|onix|gol|polo|hb20|uno|ka|argo|208|yaris/.test(n))cat='Hatch: carro compacto com porta-malas integrado à cabine. Geralmente é prático para cidade e estacionar.';else if(/picape|saveiro|strada|ranger|hilux|s10|amarok|frontier|toro/.test(n))cat='Picape: combina cabine de passageiros com caçamba para carga. Verifique capacidade, uso anterior e estado da suspensão.';$('category').textContent=cat;$('engine').textContent=`A tabela identifica o combustível como ${d.fuel||'não informado'}. A FIPE não detalha aqui potência, torque ou consumo; consulte o manual e a ficha técnica da versão exata.`;$('gear').textContent=/aut|cvt|dsg|tiptronic/.test(n)?'A descrição sugere transmissão automática. Confirme o tipo exato (CVT, automática convencional ou dupla embreagem) no manual e no veículo.':'A descrição não indica claramente câmbio automático. Confirme se a versão é manual ou automática antes de fechar negócio.';$('tips').textContent='Faça test-drive, confira histórico de revisões e sinistros, laudo cautelar, débitos, pneus, suspensão, ar-condicionado e funcionamento do câmbio. A FIPE não avalia o estado do exemplar.'}
 async function findPhoto(q){$('carimg').innerHTML='<div class="placeholder">🚘</div>';try{const url='https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+encodeURIComponent('filetype:bitmap '+q+' car')+'&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json&origin=*';const r=await fetch(url),j=await r.json(),pages=Object.values(j.query?.pages||{});const p=pages.find(x=>x.imageinfo?.[0]?.thumburl);if(p)$('carimg').innerHTML=`<img src="${p.imageinfo[0].thumburl}" alt="${q}" onerror="this.parentElement.innerHTML='<div class=placeholder>🚘</div>'">`}catch(e){}}
-async function loadHistory(d){$('chart').innerHTML='';$('chartcount').textContent='Carregando';let history=[];try{const direct=await api(`/cars/${encodeURIComponent(d.codeFipe)}/years/${encodeURIComponent(selected.yearId)}/history`);if(Array.isArray(direct.priceHistory))history=direct.priceHistory.map(x=>({month:x.month,price:parsePrice(x.price),reference:x.reference}));}catch(e){}
-if(history.length<2){try{const yearId=selected.yearId;const candidates=(refs||[]).slice(0,48).reverse();const out=await Promise.all(candidates.map(async r=>{try{const v=await api(`/cars/brands/${selected.brandId}/models/${selected.modelId}/years/${encodeURIComponent(yearId)}?reference=${r.code}`);return {month:r.month,price:parsePrice(v.price),reference:r.code}}catch(e){return null}}));history=out.filter(x=>x&&x.price>0)}catch(e){}}
-history=history.filter(x=>x.price>0).slice(-48);if(history.length){drawChart(history);$('chartcount').textContent=history.length+' referências';status('Histórico obtido da API. A quantidade de meses depende das referências disponíveis para esta versão.')}else{$('chart').innerHTML='<div class="muted" style="padding:70px 12px;text-align:center">A API não retornou histórico para este veículo. Consulte novamente mais tarde ou escolha outra versão.</div>';$('chartcount').textContent='Sem histórico';status('O preço atual continua disponível; não foi possível montar a série histórica de 4 anos.')}}
+async function loadHistory(d){
+  $('chart').innerHTML='';
+  $('chartcount').textContent='Carregando histórico';
+  status('Buscando a série histórica oficial disponível para este código FIPE...');
+  try {
+    const response = await api(`/cars/${encodeURIComponent(d.codeFipe)}/years/${encodeURIComponent(selected.yearId)}/history`);
+    const source = Array.isArray(response) ? response : (Array.isArray(response.priceHistory) ? response.priceHistory : []);
+    const history = source.map(item => ({
+      month: item.month || item.referenceMonth || item.refMes || '',
+      price: parsePrice(item.price ?? item.value ?? item.valorVeiculo),
+      reference: item.reference ?? item.referenceCode ?? item.refFipe ?? null
+    })).filter(item => item.price > 0);
+    if (!history.length) throw new Error('A API não retornou pontos históricos para esta versão.');
+    history.sort((a,b) => {
+      const ar=Number(a.reference), br=Number(b.reference);
+      if (Number.isFinite(ar) && Number.isFinite(br) && ar && br) return ar-br;
+      return String(a.month).localeCompare(String(b.month),'pt-BR');
+    });
+    const last48 = history.slice(-48);
+    drawChart(last48);
+    $('chartcount').textContent = last48.length + ' meses';
+    const first=last48[0].price, last=last48[last48.length-1].price;
+    const delta=last-first, pct=first ? (delta/first)*100 : 0;
+    const direction=delta>0?'alta':delta<0?'queda':'estabilidade';
+    status(`De ${last48[0].month || 'início do período'} até ${last48[last48.length-1].month || 'a referência atual'}: ${money(Math.abs(delta))} de ${direction} (${pct>0?'+':''}${pct.toFixed(1).replace('.',',')}%). Exibindo até 48 referências mensais retornadas pela API.`);
+  } catch(error) {
+    $('chart').innerHTML='<div class="muted" style="padding:70px 12px;text-align:center">Não foi possível obter o histórico deste veículo. O serviço pode não disponibilizar uma série para esta versão ou estar temporariamente indisponível.</div>';
+    $('chartcount').textContent='Histórico indisponível';
+    status(error.message);
+  }
+}
 function drawChart(a){const w=760,h=270,p={l:65,r:20,t:20,b:42},vals=a.map(x=>x.price),min=Math.min(...vals)*.96,max=Math.max(...vals)*1.04,span=max-min||1,x=i=>p.l+i*(w-p.l-p.r)/(a.length-1||1),y=v=>p.t+(max-v)*(h-p.t-p.b)/span;let path=a.map((v,i)=>(i?'L':'M')+x(i)+','+y(v)).join(' '),area=path+` L${x(a.length-1)},${h-p.b} L${x(0)},${h-p.b} Z`;let grid='';for(let k=0;k<5;k++){let v=min+(max-min)*k/4,yy=y(v);grid+=`<line x1="${p.l}" y1="${yy}" x2="${w-p.r}" y2="${yy}" stroke="#293953" stroke-dasharray="3 5"/><text x="${p.l-9}" y="${yy+4}" text-anchor="end">${Math.round(v/1000)}k</text>`}let labels=[0,Math.floor((a.length-1)/3),Math.floor(2*(a.length-1)/3),a.length-1].filter((v,i,z)=>z.indexOf(v)===i).map(i=>`<text x="${x(i)}" y="${h-12}" text-anchor="middle">${(a[i].month||'').replace(' de ','/').slice(0,9)}</text>`).join('');$('chart').innerHTML=`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Gráfico histórico de preço FIPE">${grid}<defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#71e0b2" stop-opacity=".28"/><stop offset="1" stop-color="#71e0b2" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#fill)"/><path d="${path}" fill="none" stroke="#71e0b2" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${a.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="2.8" fill="#71e0b2"><title>${v.month}: ${money(v.price)}</title></circle>`).join('')}${labels}</svg>`}
 function isFav(v){return favorites.some(x=>x.codeFipe===v.codeFipe&&x.modelYear===v.modelYear)}
 $('favorite').onclick=()=>{if(!selected)return;if(isFav(selected))favorites=favorites.filter(x=>!(x.codeFipe===selected.codeFipe&&x.modelYear===selected.modelYear));else favorites.push({brandId:selected.brandId,modelId:selected.modelId,yearId:selected.yearId,codeFipe:selected.codeFipe,modelYear:selected.modelYear,brand:selected.brand,model:selected.model,fuel:selected.fuel});localStorage.setItem('autofipe-favs',JSON.stringify(favorites));$('favorite').textContent=isFav(selected)?'★ Remover dos favoritos':'☆ Favoritar para acompanhar';renderFavorites()};
@@ -96,4 +124,5 @@ function removeFav(i){favorites.splice(i,1);localStorage.setItem('autofipe-favs'
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));$('about').hidden=b.dataset.tab!=='about';$('saved').hidden=b.dataset.tab!=='saved';if(b.dataset.tab==='saved')renderFavorites()});
 init();
 </script>
+<script src="./comparator.js" defer></script>
 </body></html>
