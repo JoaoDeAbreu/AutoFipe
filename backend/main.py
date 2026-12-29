@@ -112,7 +112,7 @@ async def collect_monthly():
             refs = response.json()
             if not refs:
                 return
-            latest = refs[-1]
+            latest = refs[0]
             ref_code = str(latest.get("code", ""))
             ref_month = str(latest.get("month", latest.get("name", ref_code)))
             with connect() as db:
