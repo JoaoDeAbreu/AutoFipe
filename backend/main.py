@@ -132,7 +132,7 @@ async def collect_monthly():
                         "model": detail.get("model") or vehicle["model"],
                         "modelYear": str(detail.get("modelYear") or vehicle["model_year"] or ""),
                         "fuel": detail.get("fuel") or vehicle["fuel"] or ""
-                    }, ref_code, str(detail.get("referenceMonth") or ref_month), price)
+                    }, str(detail.get("referenceMonth") or ref_month), str(detail.get("referenceMonth") or ref_month), price)
                     log.info("Saved %s at reference %s", vehicle["code_fipe"], ref_code)
                 except Exception:
                     log.exception("Could not collect %s", vehicle["code_fipe"])
