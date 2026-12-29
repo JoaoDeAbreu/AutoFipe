@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const API='https://fipe.parallelum.com.br/api/v2', $=id=>document.getElementById(id);
+const API='https://fipe.parallelum.com.br/api/v2', HISTORY_API=window.AUTO_FIPE_API||'https://autofipe-history.onrender.com', $=id=>document.getElementById(id);
 const money=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0}).format(n);
 const num=s=>Number(String(s||'').replace(/[^\d,]/g,'').replace(/\./g,'').replace(',','.'))||0;
 async function get(path){const r=await fetch(API+path);if(!r.ok)throw new Error('FIPE API: HTTP '+r.status);return r.json()}
@@ -25,7 +25,9 @@ async function init(){
 async function models(i){const b=$('cmp-brand-'+i).value;options($('cmp-model-'+i),[],'Carregando...');options($('cmp-year-'+i),[],'Escolha o modelo');if(!b)return;try{options($('cmp-model-'+i),await get('/cars/brands/'+b+'/models'),'Selecione o modelo')}catch(e){$('cmp-msg').textContent=e.message}}
 async function years(i){const b=$('cmp-brand-'+i).value,m=$('cmp-model-'+i).value;options($('cmp-year-'+i),[],'Carregando...');if(!b||!m)return;try{options($('cmp-year-'+i),await get('/cars/brands/'+b+'/models/'+m+'/years'),'Selecione ano/combustível')}catch(e){$('cmp-msg').textContent=e.message}}
 async function vehicle(i){const b=$('cmp-brand-'+i).value,m=$('cmp-model-'+i).value,y=$('cmp-year-'+i).value;if(!b||!m||!y)throw new Error('Preencha marca, modelo e ano dos dois veículos.');const d=await get('/cars/brands/'+b+'/models/'+m+'/years/'+encodeURIComponent(y));return Object.assign(d,{brandId:b,modelId:m,yearId:y,history:[]})}
+async function saveSnapshot(c){try{await fetch(HISTORY_API+'/api/snapshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codeFipe:c.codeFipe,brandId:c.brandId,modelId:c.modelId,yearId:c.yearId,brand:c.brand||'',model:c.model||'',modelYear:String(c.modelYear||''),fuel:c.fuel||'',price:c.price||'',referenceMonth:c.referenceMonth||''})})}catch(e){console.info('Banco AutoFipe indisponível',e)}}
 async function history(c){
+ try{const own=await fetch(HISTORY_API+'/api/history/'+encodeURIComponent(c.codeFipe)+'?year_id='+encodeURIComponent(c.yearId));if(own.ok){const data=await own.json();const stored=(data.history||[]).map(x=>({label:x.month||x.reference,price:Number(x.price)})).filter(x=>x.price>0);if(stored.length)return stored}}catch(e){}
  try{
   const raw=await get('/cars/'+encodeURIComponent(c.codeFipe)+'/years/'+encodeURIComponent(c.yearId)+'/history');
   const arr=Array.isArray(raw)?raw:(Array.isArray(raw.priceHistory)?raw.priceHistory:[]);
@@ -43,6 +45,7 @@ async function compare(){
  const btn=$('cmp-run');btn.disabled=true;btn.textContent='Consultando...';$('cmp-output').hidden=true;$('cmp-msg').textContent='Consultando os veículos e suas referências históricas...';
  try{
   const cars=await Promise.all([vehicle(0),vehicle(1)]);
+  await Promise.all(cars.map(saveSnapshot));
   if(cars[0].codeFipe===cars[1].codeFipe&&cars[0].modelYear===cars[1].modelYear)throw new Error('Escolha duas versões diferentes.');
   const hs=await Promise.all(cars.map(history));cars.forEach((c,i)=>c.history=hs[i]);render(cars);
   $('cmp-msg').textContent='Comparação atualizada. A quantidade de pontos depende do histórico disponível na API.';
