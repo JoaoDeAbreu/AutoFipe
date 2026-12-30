@@ -55,6 +55,20 @@ def init_db():
           UNIQUE(code_fipe, year_id, reference_code)
         );
         CREATE INDEX IF NOT EXISTS idx_history ON price_snapshots(code_fipe, year_id, reference_code);
+
+        CREATE TABLE IF NOT EXISTS vehicle_photos (
+          photo_key TEXT PRIMARY KEY,
+          brand TEXT NOT NULL,
+          model TEXT NOT NULL,
+          model_year TEXT,
+          image_url TEXT,
+          file_page TEXT,
+          file_title TEXT,
+          artist TEXT,
+          license TEXT,
+          found INTEGER NOT NULL DEFAULT 0,
+          fetched_at TEXT NOT NULL
+        );
         """)
 
 
@@ -189,6 +203,111 @@ def get_history(code_fipe: str, year_id: str):
         {"reference": r["reference_code"], "month": r["reference_month"],
          "price": r["price_brl"], "capturedAt": r["captured_at"]} for r in rows
     ]}
+
+
+def _photo_text(value):
+    if isinstance(value, dict):
+        return str(value.get("value") or "")
+    return str(value or "")
+
+
+def _photo_key(brand: str, model: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", f"{brand} {model}".lower()).strip("-")
+
+
+async def _search_commons_photo(brand: str, model: str, model_year: Optional[str] = None):
+    queries = [
+        f'"{brand} {model}" car',
+        f'"{model}" {brand} automobile',
+        f'{brand} {model} vehicle',
+    ]
+    headers = {"User-Agent": "AutoFipe/1.0 (vehicle photo lookup; contact: project repository)"}
+    async with httpx.AsyncClient(timeout=18, follow_redirects=True, headers=headers) as client:
+        for query in queries:
+            try:
+                response = await client.get(
+                    "https://commons.wikimedia.org/w/api.php",
+                    params={
+                        "action": "query", "generator": "search",
+                        "gsrsearch": query, "gsrnamespace": 6, "gsrlimit": 20,
+                        "prop": "imageinfo", "iiprop": "url|extmetadata",
+                        "iiurlwidth": 900, "format": "json", "origin": "*"
+                    }
+                )
+                response.raise_for_status()
+                pages = response.json().get("query", {}).get("pages", {})
+                candidates = []
+                tokens = [t for t in re.findall(r"[a-z0-9]+", f"{brand} {model}".lower()) if len(t) > 1]
+                for page in pages.values():
+                    info = (page.get("imageinfo") or [{}])[0]
+                    thumb = info.get("thumburl") or info.get("url")
+                    if not thumb:
+                        continue
+                    title = page.get("title", "")
+                    normalized = re.sub(r"[^a-z0-9]+", " ", title.lower())
+                    score = sum(3 if token in normalized else 0 for token in tokens)
+                    if any(word in normalized for word in ("logo", "emblem", "badge", "brochure", "manual")):
+                        score -= 8
+                    if any(word in normalized for word in ("interior", "engine", "dashboard")):
+                        score -= 3
+                    meta = info.get("extmetadata") or {}
+                    candidates.append((score, {
+                        "image_url": thumb,
+                        "file_page": info.get("descriptionurl") or "",
+                        "file_title": title,
+                        "artist": _photo_text(meta.get("Artist")),
+                        "license": _photo_text(meta.get("LicenseShortName")),
+                    }))
+                if candidates:
+                    candidates.sort(key=lambda item: item[0], reverse=True)
+                    best_score, best = candidates[0]
+                    if best_score >= 3:
+                        return best
+            except Exception:
+                log.exception("Wikimedia Commons photo search failed for %s %s", brand, model)
+    return None
+
+
+@app.get("/api/photo")
+async def get_vehicle_photo(brand: str, model: str, model_year: Optional[str] = None):
+    brand = brand.strip()[:120]
+    model = model.strip()[:180]
+    if not brand or not model:
+        raise HTTPException(status_code=422, detail="Informe marca e modelo.")
+    key = _photo_key(brand, model)
+    now = datetime.now(timezone.utc)
+    with connect() as db:
+        cached = db.execute("SELECT * FROM vehicle_photos WHERE photo_key=?", (key,)).fetchone()
+    if cached:
+        try:
+            age = (now - datetime.fromisoformat(cached["fetched_at"])).total_seconds()
+        except ValueError:
+            age = 10**12
+        ttl = 30 * 86400 if cached["found"] else 6 * 3600
+        if age < ttl:
+            return {
+                "found": bool(cached["found"]), "imageUrl": cached["image_url"],
+                "filePage": cached["file_page"], "fileTitle": cached["file_title"],
+                "artist": cached["artist"], "license": cached["license"], "cached": True
+            }
+    photo = await _search_commons_photo(brand, model, model_year)
+    fetched_at = now.isoformat()
+    with connect() as db:
+        db.execute("""
+          INSERT INTO vehicle_photos(photo_key,brand,model,model_year,image_url,file_page,file_title,artist,license,found,fetched_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?)
+          ON CONFLICT(photo_key) DO UPDATE SET
+            brand=excluded.brand, model=excluded.model, model_year=excluded.model_year,
+            image_url=excluded.image_url, file_page=excluded.file_page, file_title=excluded.file_title,
+            artist=excluded.artist, license=excluded.license, found=excluded.found, fetched_at=excluded.fetched_at
+        """, (key, brand, model, model_year or "", photo.get("image_url") if photo else None,
+              photo.get("file_page") if photo else None, photo.get("file_title") if photo else None,
+              photo.get("artist") if photo else None, photo.get("license") if photo else None,
+              1 if photo else 0, fetched_at))
+    return {"found": bool(photo), "cached": False, **({
+        "imageUrl": photo["image_url"], "filePage": photo["file_page"],
+        "fileTitle": photo["file_title"], "artist": photo["artist"], "license": photo["license"]
+    } if photo else {})}
 
 
 @app.get("/api/vehicles")
