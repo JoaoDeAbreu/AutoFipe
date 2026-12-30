@@ -25,7 +25,7 @@ button:disabled{opacity:.55;cursor:not-allowed}.primary{background:var(--accent)
 .secondary{background:#edf1ee;color:#26343b;border:1px solid #e1e7e2}.secondary:hover{background:#e2e9e4}.ghost{background:transparent;color:#66747a;border:1px solid #dce3df}
 .note{font-size:10px;color:#8b969b;line-height:1.55;margin-top:13px}
 .maincol{display:flex;flex-direction:column;gap:17px}.vehicle{display:grid;grid-template-columns:225px 1fr;gap:20px;align-items:center}
-.carimg{height:155px;border-radius:13px;background:linear-gradient(145deg,#dce4e0,#edf0ed);display:grid;place-items:center;overflow:hidden}
+.carimg{height:155px;position:relative;border-radius:13px;background:linear-gradient(145deg,#dce4e0,#edf0ed);display:grid;place-items:center;overflow:hidden}.photo-credit{position:absolute;left:0;right:0;bottom:0;padding:5px 8px;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#fff;font-size:9px;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.photo-credit a{color:#fff}
 .carimg img{width:100%;height:100%;object-fit:cover}.placeholder{font-size:54px;opacity:.5}
 .vehicle h2{font-size:23px;margin:5px 0 3px;letter-spacing:-.8px}.muted{color:var(--muted)}
 .meta{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.tag{font-size:10px;color:#56636a;background:#eef2ef;padding:6px 9px;border-radius:99px}
@@ -104,7 +104,23 @@ $('search').onclick=async()=>{const b=$('brand').value,m=$('model').value,y=$('y
 async function loadVehicle(b,m,y){status('Consultando preço atual e histórico...');$('search').disabled=true;try{const [detail]=await Promise.all([api(`/cars/brands/${b}/models/${m}/years/${encodeURIComponent(y)}`)]);selected={brandId:b,modelId:m,yearId:y,...detail};showDetail(detail);await saveSnapshot(detail);await loadHistory(detail);$('favorite').disabled=false;$('favorite').textContent=isFav(selected)?'★ Remover dos favoritos':'☆ Favoritar para acompanhar'}catch(e){status('Não foi possível consultar esse veículo: '+e.message)}finally{$('search').disabled=false}}
 function showDetail(d){$('carname').textContent=d.model||'Veículo';$('carline').textContent=d.brand||'';$('price').textContent=d.price||'—';$('code').textContent=d.codeFipe||'—';$('reference').textContent=d.referenceMonth||'—';$('modelyear').textContent=d.modelYear||'—';$('tags').innerHTML=[d.fuel,d.fuelAcronym?'Combustível '+d.fuelAcronym:null,'Automóvel'].filter(Boolean).map(x=>`<span class="tag">${x}</span>`).join('');explain(d);findPhoto((d.brand||'')+' '+(d.model||''))}
 function explain(d){const n=(d.model||'').toLowerCase();let cat='Automóvel de passeio. Em geral, é projetado para transportar pessoas no uso diário.';if(/suv|creta|compass|tracker|kicks|t-cross|hr-v|tiggo|duster|renegade|taos|corolla cross/.test(n))cat='SUV ou utilitário esportivo: costuma oferecer posição de dirigir mais alta e acesso fácil à cabine. Consumo e custo de pneus podem ser maiores que em um hatch.';else if(/sedan|sedã|corolla|civic|virtus|city|versa|cruze|sentra|fluence|logan|prisma|voyage/.test(n))cat='Sedã: tem porta-malas separado da cabine e costuma ser confortável para passageiros e viagens.';else if(/hatch|onix|gol|polo|hb20|uno|ka|argo|208|yaris/.test(n))cat='Hatch: carro compacto com porta-malas integrado à cabine. Geralmente é prático para cidade e estacionar.';else if(/picape|saveiro|strada|ranger|hilux|s10|amarok|frontier|toro/.test(n))cat='Picape: combina cabine de passageiros com caçamba para carga. Verifique capacidade, uso anterior e estado da suspensão.';$('category').textContent=cat;$('engine').textContent=`A tabela identifica o combustível como ${d.fuel||'não informado'}. A FIPE não detalha aqui potência, torque ou consumo; consulte o manual e a ficha técnica da versão exata.`;$('gear').textContent=/aut|cvt|dsg|tiptronic/.test(n)?'A descrição sugere transmissão automática. Confirme o tipo exato (CVT, automática convencional ou dupla embreagem) no manual e no veículo.':'A descrição não indica claramente câmbio automático. Confirme se a versão é manual ou automática antes de fechar negócio.';$('tips').textContent='Faça test-drive, confira histórico de revisões e sinistros, laudo cautelar, débitos, pneus, suspensão, ar-condicionado e funcionamento do câmbio. A FIPE não avalia o estado do exemplar.'}
-async function findPhoto(q){$('carimg').innerHTML='<div class="placeholder">🚘</div>';try{const url='https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+encodeURIComponent('filetype:bitmap '+q+' car')+'&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json&origin=*';const r=await fetch(url),j=await r.json(),pages=Object.values(j.query?.pages||{});const p=pages.find(x=>x.imageinfo?.[0]?.thumburl);if(p)$('carimg').innerHTML=`<img src="${p.imageinfo[0].thumburl}" alt="${q}" onerror="this.parentElement.innerHTML='<div class=placeholder>🚘</div>'">`}catch(e){}}
+function escapePhotoText(value){return String(value||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
+async function findPhoto(q){
+ const box=$('carimg');box.innerHTML='<div class="placeholder">🚘</div>';
+ try{
+  const params=new URLSearchParams({brand:selected?.brand||'',model:selected?.model||q,model_year:String(selected?.modelYear||'')});
+  const response=await fetch(HISTORY_API+'/api/photo?'+params.toString());
+  if(!response.ok)throw new Error('Busca de imagem indisponível');
+  const photo=await response.json();
+  if(!photo.found||!photo.imageUrl)return;
+  const imageUrl=String(photo.imageUrl);
+  if(!imageUrl.startsWith('https://'))return;
+  const attribution=photo.fileTitle||'Imagem ilustrativa';
+  const credit=photo.license?(' · '+photo.license):'';
+  box.innerHTML='<img src="'+escapePhotoText(imageUrl)+'" alt="'+escapePhotoText(q)+'" onerror="this.parentElement.innerHTML=\'<div class=placeholder>🚘</div>\'">'+
+   (photo.filePage?'<a class="photo-credit" href="'+escapePhotoText(photo.filePage)+'" target="_blank" rel="noopener noreferrer" title="Ver fonte e licença">'+escapePhotoText(attribution+credit)+'</a>':'');
+ }catch(e){console.info('Não foi possível carregar foto do veículo.',e)}
+}
 async function saveSnapshot(d){
  try{await fetch(HISTORY_API+'/api/snapshots',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({codeFipe:d.codeFipe,brandId:selected.brandId,modelId:selected.modelId,yearId:selected.yearId,brand:d.brand||'',model:d.model||'',modelYear:String(d.modelYear||''),fuel:d.fuel||'',price:d.price||'',referenceMonth:d.referenceMonth||''})})}
  catch(e){console.info('Banco próprio indisponível; consulta segue pela FIPE.',e)}
