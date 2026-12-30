@@ -216,28 +216,42 @@ def _photo_key(brand: str, model: str) -> str:
 
 
 async def _search_commons_photo(brand: str, model: str, model_year: Optional[str] = None):
+    # Commons search is inconsistent with exact quoted phrases. Try broad variants,
+    # then rank the returned file titles locally to avoid requiring every word.
+    brand_clean = re.sub(r"\s+", " ", brand).strip()
+    model_clean = re.sub(r"\s+", " ", model).strip()
     queries = [
-        f'"{brand} {model}" car',
-        f'"{model}" {brand} automobile',
-        f'{brand} {model} vehicle',
+        f'"{brand_clean} {model_clean}"',
+        f'{brand_clean} {model_clean}',
+        f'{model_clean} {brand_clean}',
+        f'{model_clean} car',
+        model_clean,
     ]
-    headers = {"User-Agent": "AutoFipe/1.0 (vehicle photo lookup; contact: project repository)"}
-    async with httpx.AsyncClient(timeout=18, follow_redirects=True, headers=headers) as client:
+    if model_year:
+        queries.insert(1, f'{brand_clean} {model_clean} {model_year}')
+    queries = list(dict.fromkeys(q for q in queries if q))
+    headers = {"User-Agent": "AutoFipe/1.1 (vehicle photo lookup; contact: project repository)"}
+
+    # Model terms carry more weight than brand terms. Short model names such as
+    # "Gol" are retained, while generic words are ignored.
+    model_tokens = [t for t in re.findall(r"[a-z0-9]+", model_clean.lower()) if len(t) >= 2]
+    brand_tokens = [t for t in re.findall(r"[a-z0-9]+", brand_clean.lower()) if len(t) >= 3]
+    excluded = ("logo", "emblem", "badge", "brochure", "manual", "sign", "dealership")
+    async with httpx.AsyncClient(timeout=22, follow_redirects=True, headers=headers) as client:
+        seen = {}
         for query in queries:
             try:
                 response = await client.get(
                     "https://commons.wikimedia.org/w/api.php",
                     params={
                         "action": "query", "generator": "search",
-                        "gsrsearch": query, "gsrnamespace": 6, "gsrlimit": 20,
+                        "gsrsearch": query, "gsrnamespace": 6, "gsrlimit": 30,
                         "prop": "imageinfo", "iiprop": "url|extmetadata",
-                        "iiurlwidth": 900, "format": "json", "origin": "*"
+                        "iiurlwidth": 1000, "format": "json"
                     }
                 )
                 response.raise_for_status()
                 pages = response.json().get("query", {}).get("pages", {})
-                candidates = []
-                tokens = [t for t in re.findall(r"[a-z0-9]+", f"{brand} {model}".lower()) if len(t) > 1]
                 for page in pages.values():
                     info = (page.get("imageinfo") or [{}])[0]
                     thumb = info.get("thumburl") or info.get("url")
@@ -245,28 +259,36 @@ async def _search_commons_photo(brand: str, model: str, model_year: Optional[str
                         continue
                     title = page.get("title", "")
                     normalized = re.sub(r"[^a-z0-9]+", " ", title.lower())
-                    score = sum(3 if token in normalized else 0 for token in tokens)
-                    if any(word in normalized for word in ("logo", "emblem", "badge", "brochure", "manual")):
-                        score -= 8
-                    if any(word in normalized for word in ("interior", "engine", "dashboard")):
-                        score -= 3
+                    model_hits = sum(1 for token in model_tokens if token in normalized.split())
+                    brand_hits = sum(1 for token in brand_tokens if token in normalized.split())
+                    # Require at least one model token; brand/model query ranking
+                    # alone is not enough to accept an unrelated image.
+                    if model_hits == 0:
+                        continue
+                    score = model_hits * 5 + brand_hits * 2
+                    if any(word in normalized for word in excluded):
+                        score -= 10
+                    if any(word in normalized for word in ("interior", "engine", "dashboard", "wheel", "logo")):
+                        score -= 4
                     meta = info.get("extmetadata") or {}
-                    candidates.append((score, {
+                    candidate = {
                         "image_url": thumb,
                         "file_page": info.get("descriptionurl") or "",
                         "file_title": title,
                         "artist": _photo_text(meta.get("Artist")),
                         "license": _photo_text(meta.get("LicenseShortName")),
-                    }))
-                if candidates:
-                    candidates.sort(key=lambda item: item[0], reverse=True)
-                    best_score, best = candidates[0]
-                    if best_score >= 3:
-                        return best
+                    }
+                    previous = seen.get(title)
+                    if previous is None or score > previous[0]:
+                        seen[title] = (score, candidate)
             except Exception:
-                log.exception("Wikimedia Commons photo search failed for %s %s", brand, model)
-    return None
+                log.exception("Wikimedia Commons photo search failed for query %r", query)
 
+    if not seen:
+        return None
+    ranked = sorted(seen.values(), key=lambda item: item[0], reverse=True)
+    best_score, best = ranked[0]
+    return best if best_score >= 5 else None
 
 @app.get("/api/photo")
 async def get_vehicle_photo(brand: str, model: str, model_year: Optional[str] = None):
