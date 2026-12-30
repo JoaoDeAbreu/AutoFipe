@@ -10,7 +10,7 @@ function mount(){
  const main=document.querySelector('main'),footer=main&&main.querySelector('footer');if(!main)return;
  const section=document.createElement('section');section.className='panel';section.id='comparePanel';
  section.innerHTML='<div class="eyebrow">DECISÃO DE COMPRA</div><h2 style="font-size:22px;margin:7px 0">Comparador de veículos</h2><p class="muted" style="font-size:12px">Compare preços atuais, diferenças e histórico mensal FIPE.</p><div class="cmp-grid">'+[0,1].map(i=>'<div class="cmp-choice"><h3>Veículo '+(i+1)+'</h3><div class="field"><label>Marca</label><select id="cmp-brand-'+i+'"><option>Carregando...</option></select></div><div class="field"><label>Modelo</label><select id="cmp-model-'+i+'" disabled><option>Escolha a marca</option></select></div><div class="field"><label>Ano / combustível</label><select id="cmp-year-'+i+'" disabled><option>Escolha o modelo</option></select></div></div>').join('')+'</div><button class="primary" id="cmp-run">Comparar veículos</button><div class="status" id="cmp-msg"></div><div id="cmp-output" hidden><div class="cmp-cards" id="cmp-cards"></div><div class="cmp-delta" id="cmp-delta"></div><h3 style="font-size:15px;margin:22px 0 4px">Histórico FIPE — até 48 meses</h3><div class="muted" style="font-size:11px">Valores nominais das referências retornadas pela API.</div><div class="chart" id="cmp-chart"></div><div class="info-grid" id="cmp-stats"></div></div>';
- const css=document.createElement('style');css.textContent='.cmp-grid,.cmp-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}.cmp-choice,.cmp-car{background:#0d1728;border:1px solid #2a3b56;border-radius:13px;padding:14px}.cmp-choice h3{font-size:14px;margin:0 0 12px}.cmp-choice select{width:100%;background:#0c1424;border:1px solid #2c3b57;border-radius:10px;padding:11px;color:var(--text)}.cmp-car small{color:var(--muted);font-size:11px}.cmp-car h3{font-size:14px}.cmp-car strong{font-size:24px;color:var(--accent)}.cmp-delta{margin-top:12px;background:#192a3e;border:1px solid #334b65;border-radius:12px;padding:14px;font-size:13px;line-height:1.5}#cmp-chart svg{width:100%;height:100%;overflow:visible}#cmp-chart text{fill:#91a0b8;font-size:11px}.cmp-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--muted)}@media(max-width:650px){.cmp-grid,.cmp-cards{grid-template-columns:1fr}}';
+ const css=document.createElement('style');css.textContent='.cmp-grid,.cmp-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}.cmp-choice,.cmp-car{background:#0d1728;border:1px solid #2a3b56;border-radius:13px;padding:14px}.cmp-photo{height:145px;margin:-2px 0 12px;border-radius:10px;overflow:hidden;background:linear-gradient(145deg,#dce4e0,#edf0ed);display:grid;place-items:center;color:#667}.cmp-photo img{width:100%;height:100%;object-fit:cover}.cmp-photo a{display:none}.cmp-choice h3{font-size:14px;margin:0 0 12px}.cmp-choice select{width:100%;background:#0c1424;border:1px solid #2c3b57;border-radius:10px;padding:11px;color:var(--text)}.cmp-car small{color:var(--muted);font-size:11px}.cmp-car h3{font-size:14px}.cmp-car strong{font-size:24px;color:var(--accent)}.cmp-delta{margin-top:12px;background:#192a3e;border:1px solid #334b65;border-radius:12px;padding:14px;font-size:13px;line-height:1.5}#cmp-chart svg{width:100%;height:100%;overflow:visible}#cmp-chart text{fill:#91a0b8;font-size:11px}.cmp-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--muted)}@media(max-width:650px){.cmp-grid,.cmp-cards{grid-template-columns:1fr}}';
  main.insertBefore(css,footer||null);main.insertBefore(section,footer||null);
 }
 function options(el,list,placeholder){el.innerHTML='<option value="">'+placeholder+'</option>'+list.map(x=>'<option value="'+x.code+'">'+x.name+'</option>').join('');el.disabled=!list.length}
@@ -52,9 +52,21 @@ async function compare(){
  }catch(e){$('cmp-msg').textContent=e.message}
  finally{btn.disabled=false;btn.textContent='Comparar veículos'}
 }
+async function loadComparePhoto(car,index){
+ try{
+  const params=new URLSearchParams({brand:car.brand||'',model:car.model||'',model_year:String(car.modelYear||'')});
+  const response=await fetch(HISTORY_API+'/api/photo?'+params.toString());
+  if(!response.ok)return;
+  const photo=await response.json();
+  const box=$('cmp-photo-'+index);
+  if(!box||!photo.found||!photo.imageUrl||!String(photo.imageUrl).startsWith('https://'))return;
+  box.innerHTML='<img src="'+String(photo.imageUrl).replace(/["<>]/g,'')+'" alt="Foto ilustrativa de '+String(car.brand+' '+car.model).replace(/["<>]/g,'')+'">';
+ }catch(e){console.info('Foto do comparador indisponível.',e)}
+}
 function render(c){
  const p=c.map(x=>num(x.price)),delta=p[0]-p[1],pct=p[1]?delta/p[1]*100:0;
- $('cmp-cards').innerHTML=c.map((x,i)=>'<article class="cmp-car"><small>VEÍCULO '+(i+1)+'</small><h3>'+x.brand+' '+x.model+' — '+x.modelYear+'</h3><strong>'+ (x.price||'Preço indisponível')+'</strong><p class="muted" style="font-size:11px">Combustível: '+(x.fuel||'não informado')+' · FIPE: '+(x.codeFipe||'—')+'</p></article>').join('');
+ $('cmp-cards').innerHTML=c.map((x,i)=>'<article class="cmp-car"><div class="cmp-photo" id="cmp-photo-'+i+'">🚘</div><small>VEÍCULO '+(i+1)+'</small><h3>'+x.brand+' '+x.model+' — '+x.modelYear+'</h3><strong>'+ (x.price||'Preço indisponível')+'</strong><p class="muted" style="font-size:11px">Combustível: '+(x.fuel||'não informado')+' · FIPE: '+(x.codeFipe||'—')+'</p></article>').join('');
+ c.forEach((car,i)=>loadComparePhoto(car,i));
  $('cmp-delta').innerHTML=p.every(Boolean)?'<b>Diferença atual:</b> '+money(Math.abs(delta))+'. '+(delta===0?'Os veículos têm o mesmo preço FIPE.':(delta>0?c[0].model+' custa '+money(Math.abs(delta))+' a mais que '+c[1].model:c[1].model+' custa '+money(Math.abs(delta))+' a mais que '+c[0].model)+'. Diferença de '+Math.abs(pct).toFixed(1).replace('.',',')+'% em relação ao veículo 2.'):'Não foi possível calcular a diferença: preço ausente.';
  chart(c);
  $('cmp-stats').innerHTML=c.map(x=>{const a=x.history[0]?.price||0,b=x.history.at(-1)?.price||0,d=b-a,v=a?d/a*100:0;return '<div class="info"><strong>'+x.brand+' '+x.model+'</strong><p>'+(x.history.length?'De '+money(a)+' para '+money(b)+': '+(d>=0?'alta':'queda')+' de '+money(Math.abs(d))+' ('+v.toFixed(1).replace('.',',')+'%).':'Histórico insuficiente para calcular a variação.')+'</p></div>'}).join('');
