@@ -215,80 +215,105 @@ def _photo_key(brand: str, model: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", f"{brand} {model}".lower()).strip("-")
 
 
+async def _search_openverse_photo(brand: str, model: str, model_year: Optional[str] = None):
+    """Search openly licensed vehicle photos through Openverse."""
+    queries = [
+        f"{brand} {model} car",
+        f"{brand} {model} {model_year} car" if model_year else "",
+        f"{model} {brand} automobile",
+        f"Volkswagen Gol Brazil" if model.lower() == "gol" and "volkswagen" in brand.lower() else "",
+    ]
+    headers = {"User-Agent": "AutoFipe/1.2 (open vehicle image search)"}
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=headers) as client:
+        for query in dict.fromkeys(q for q in queries if q):
+            try:
+                response = await client.get(
+                    "https://api.openverse.org/v1/images/",
+                    params={"q": query, "page_size": 20, "license_type": "commercial,modification"},
+                )
+                response.raise_for_status()
+                for item in response.json().get("results", []):
+                    title = str(item.get("title") or "")
+                    image_url = item.get("thumbnail") or item.get("url")
+                    if not image_url:
+                        continue
+                    # Avoid unrelated logos and non-vehicle assets.
+                    normalized = re.sub(r"[^a-z0-9]+", " ", title.lower())
+                    if any(term in normalized for term in ("logo", "icon", "emblem", "manual", "brochure")):
+                        continue
+                    return {
+                        "image_url": image_url,
+                        "file_page": item.get("foreign_landing_url") or item.get("url") or "",
+                        "file_title": title or f"{brand} {model}",
+                        "artist": str(item.get("creator") or ""),
+                        "license": str(item.get("license") or ""),
+                    }
+            except Exception:
+                log.exception("Openverse photo search failed for query %r", query)
+    return None
+
+
 async def _search_commons_photo(brand: str, model: str, model_year: Optional[str] = None):
-    # Commons search is inconsistent with exact quoted phrases. Try broad variants,
-    # then rank the returned file titles locally to avoid requiring every word.
+    """Search Wikimedia Commons first, then Openverse as a second source."""
     brand_clean = re.sub(r"\s+", " ", brand).strip()
     model_clean = re.sub(r"\s+", " ", model).strip()
     queries = [
-        f'"{brand_clean} {model_clean}"',
         f'{brand_clean} {model_clean}',
         f'{model_clean} {brand_clean}',
         f'{model_clean} car',
-        model_clean,
+        f'{brand_clean} automobile',
     ]
     if model_year:
         queries.insert(1, f'{brand_clean} {model_clean} {model_year}')
-    queries = list(dict.fromkeys(q for q in queries if q))
-    headers = {"User-Agent": "AutoFipe/1.1 (vehicle photo lookup; contact: project repository)"}
 
-    # Model terms carry more weight than brand terms. Short model names such as
-    # "Gol" are retained, while generic words are ignored.
-    model_tokens = [t for t in re.findall(r"[a-z0-9]+", model_clean.lower()) if len(t) >= 2]
-    brand_tokens = [t for t in re.findall(r"[a-z0-9]+", brand_clean.lower()) if len(t) >= 3]
-    excluded = ("logo", "emblem", "badge", "brochure", "manual", "sign", "dealership")
-    async with httpx.AsyncClient(timeout=22, follow_redirects=True, headers=headers) as client:
-        seen = {}
-        for query in queries:
+    headers = {"User-Agent": "AutoFipe/1.2 (vehicle photo lookup)"}
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True, headers=headers) as client:
+        for query in dict.fromkeys(queries):
             try:
                 response = await client.get(
                     "https://commons.wikimedia.org/w/api.php",
                     params={
-                        "action": "query", "generator": "search",
-                        "gsrsearch": query, "gsrnamespace": 6, "gsrlimit": 30,
+                        "action": "query", "list": "search", "srsearch": query,
+                        "srnamespace": 6, "srlimit": 30, "format": "json"
+                    }
+                )
+                response.raise_for_status()
+                hits = response.json().get("query", {}).get("search", [])
+                titles = [hit.get("title") for hit in hits if hit.get("title")]
+                if not titles:
+                    continue
+                details = await client.get(
+                    "https://commons.wikimedia.org/w/api.php",
+                    params={
+                        "action": "query", "titles": "|".join(titles[:30]),
                         "prop": "imageinfo", "iiprop": "url|extmetadata",
                         "iiurlwidth": 1000, "format": "json"
                     }
                 )
-                response.raise_for_status()
-                pages = response.json().get("query", {}).get("pages", {})
+                details.raise_for_status()
+                pages = details.json().get("query", {}).get("pages", {})
                 for page in pages.values():
                     info = (page.get("imageinfo") or [{}])[0]
-                    thumb = info.get("thumburl") or info.get("url")
-                    if not thumb:
+                    image_url = info.get("thumburl") or info.get("url")
+                    if not image_url:
                         continue
                     title = page.get("title", "")
                     normalized = re.sub(r"[^a-z0-9]+", " ", title.lower())
-                    model_hits = sum(1 for token in model_tokens if token in normalized.split())
-                    brand_hits = sum(1 for token in brand_tokens if token in normalized.split())
-                    # Require at least one model token; brand/model query ranking
-                    # alone is not enough to accept an unrelated image.
-                    if model_hits == 0:
+                    if any(word in normalized for word in ("logo", "emblem", "badge", "brochure", "manual")):
                         continue
-                    score = model_hits * 5 + brand_hits * 2
-                    if any(word in normalized for word in excluded):
-                        score -= 10
-                    if any(word in normalized for word in ("interior", "engine", "dashboard", "wheel", "logo")):
-                        score -= 4
                     meta = info.get("extmetadata") or {}
-                    candidate = {
-                        "image_url": thumb,
+                    return {
+                        "image_url": image_url,
                         "file_page": info.get("descriptionurl") or "",
                         "file_title": title,
                         "artist": _photo_text(meta.get("Artist")),
                         "license": _photo_text(meta.get("LicenseShortName")),
                     }
-                    previous = seen.get(title)
-                    if previous is None or score > previous[0]:
-                        seen[title] = (score, candidate)
             except Exception:
                 log.exception("Wikimedia Commons photo search failed for query %r", query)
 
-    if not seen:
-        return None
-    ranked = sorted(seen.values(), key=lambda item: item[0], reverse=True)
-    best_score, best = ranked[0]
-    return best if best_score >= 5 else None
+    # Openverse is an independent fallback and returns license/creator metadata.
+    return await _search_openverse_photo(brand_clean, model_clean, model_year)
 
 @app.get("/api/photo")
 async def get_vehicle_photo(brand: str, model: str, model_year: Optional[str] = None):
